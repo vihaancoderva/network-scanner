@@ -1,0 +1,4 @@
+# scan output (contains IPs/MACs of your network)
+results/
+*.csv
+!sample*.csv
