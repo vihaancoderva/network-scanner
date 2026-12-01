@@ -1,37 +1,28 @@
-#!/usr/bin/env bash
-# localports.sh - Extra: services listening on THIS machine (netstat / ss).
-# Port scanning shows other devices from the outside; this shows your own
-# machine from the inside.
+#!/bin/bash
+# localports.sh - Step 4: ports open on THIS machine (netstat)
 #
 # Usage:  ./localports.sh <output.csv>
-# Output: protocol,local_address,port,process
+# Output: protocol,address,port,program
 
-out="$1"
-if [[ -z "$out" ]]; then
-    echo "Usage: $0 <output.csv>" >&2
+out=$1
+
+if [ -z "$out" ]; then
+    echo "Usage: $0 <output.csv>"
     exit 1
 fi
 
-echo "protocol,local_address,port,process" > "$out"
+echo "protocol,address,port,program" > "$out"
 
-if command -v netstat >/dev/null 2>&1; then
-    # netstat -tulnp columns: Proto Recv-Q Send-Q Local-Address Foreign-Address State PID/Program
-    # (UDP lines have no State column, so the program is always the last field)
-    netstat -tulnp 2>/dev/null |
-        awk '$1 ~ /^(tcp|udp)/ {
-                 addr = $4; port = addr; sub(/.*:/, "", port); sub(/:[^:]*$/, "", addr)
-                 proc = ($NF ~ /\// ? $NF : "-")
-                 print $1 "," addr "," port "," proc }' >> "$out"
-elif command -v ss >/dev/null 2>&1; then
-    # ss -tulnp columns: Netid State Recv-Q Send-Q Local-Address:Port Peer-Address:Port Process
-    ss -tulnp 2>/dev/null |
-        awk 'NR > 1 {
-                 addr = $5; port = addr; sub(/.*:/, "", port); sub(/:[^:]*$/, "", addr)
-                 proc = $7; if (proc == "") proc = "-"
-                 match(proc, /"[^"]*"/); if (RSTART) proc = substr(proc, RSTART + 1, RLENGTH - 2)
-                 print $1 "," addr "," port "," proc }' >> "$out"
-else
-    echo "[localports] neither netstat nor ss is installed" >&2
-fi
+# netstat -tulnp = tcp + udp, listening only, numbers not names, show program
+# Output lines look like:
+#   tcp   0   0 0.0.0.0:22   0.0.0.0:*   LISTEN   801/sshd
+# 4th word is address:port, last word is the program.
+# The first 2 lines are headers, so start at line 3.
+netstat -tulnp | awk 'NR > 2 {
+    port = $4; sub(/.*:/, "", port)        # keep what is after the last ":"
+    addr = $4; sub(/:[^:]*$/, "", addr)    # keep what is before the last ":"
+    print $1 "," addr "," port "," $NF
+}' >> "$out"
 
-echo "[localports] $(( $(wc -l < "$out") - 1 )) listening socket(s) on this machine"
+count=$(( $(wc -l < "$out") - 1 ))
+echo "[localports] $count listening port(s) on this machine"
